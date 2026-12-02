@@ -3,6 +3,7 @@ export type StaffRole = "owner" | "manager" | "sales" | "marketing" | "inventory
 /** أقسام لوحة الإدارة القابلة للمنح */
 export const SECTIONS = [
   { key: "pos", label: "نقطة البيع والمرتجعات" },
+  { key: "ig_sales", label: "مبيعات إنستغرام" },
   { key: "orders", label: "طلبات المتجر" },
   { key: "products", label: "المنتجات" },
   { key: "inventory", label: "إدارة المخزون" },
@@ -27,6 +28,7 @@ const PATHS: [string, SectionKey[] | "*"][] = [
   ["/admin/finance", ["finance"]],
   ["/admin/staff", "*"], // غير المدير العام يرى تغيير كلمة مروره فقط
   ["/admin/pos", ["pos"]],
+  ["/admin/ig-sales", ["ig_sales"]],
   ["/admin/returns", ["pos"]],
   ["/admin/orders", ["orders"]],
   ["/admin/shop-orders", ["orders"]],
