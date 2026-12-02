@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { lookupCustomer, posSale } from "../actions";
+import { recordPosCouponUse, validatePosCoupon, type PosCoupon } from "./posCouponAction";
 import { openShift } from "../finance/actions";
 import { ShiftCard } from "../finance/cash/ShiftCard";
 import { placeholder, price, timeHM } from "@/lib/format";
@@ -61,12 +62,19 @@ function OpenGate({ storeName, cashier, suggested, onOpened }: { storeName: stri
   );
 }
 
+const PCT_OPTIONS = [5, 10, 15, 20, 25, 30] as const;
+
 function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, tabs }: { items: Item[]; unpriced: { code: string; name: string }[]; storeName: string; cashier: string; shop: Shop; shift: PosShift; onClose: () => void; tabs?: React.ReactNode }) {
   const router = useRouter();
   const search = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
-  const [discount, setDiscount] = useState(0);
+  const [manualDiscount, setManualDiscount] = useState(0);
+  const [pct, setPct] = useState<number | null>(null);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<PosCoupon | null>(null);
+  const [couponErr, setCouponErr] = useState<string | null>(null);
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [anon, setAnon] = useState(false);
   const [phone, setPhone] = useState("");
   const [cname, setCname] = useState("");
@@ -75,7 +83,7 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
   const [payment, setPayment] = useState<"cash" | "card">("cash");
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [sheet, setSheet] = useState(false); // الفاتورة على الهاتف
-  const [receipt, setReceipt] = useState<{ number: string; total: number; lines: Line[]; discount: number; payment: string; at: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ number: string; total: number; lines: Line[]; discount: number; discountLabel?: string | null; payment: string; at: string } | null>(null);
   const [pending, start] = useTransition();
 
   const results = useMemo(() => {
@@ -85,6 +93,17 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
   }, [q, items]);
   const count = cart.reduce((s, l) => s + l.qty, 0);
   const sub = cart.reduce((s, l) => s + l.qty * l.price, 0);
+  const activeCoupon = appliedCoupon && sub >= appliedCoupon.min_order ? appliedCoupon : null;
+  const discount = activeCoupon
+    ? Math.min(sub, activeCoupon.kind === "percent" ? Math.round((sub * activeCoupon.value) / 100) : Math.round(activeCoupon.value))
+    : pct != null
+      ? Math.min(sub, Math.round((sub * pct) / 100))
+      : manualDiscount;
+  const discountLabel = activeCoupon
+    ? `كود ${activeCoupon.code}${activeCoupon.kind === "percent" ? ` (${activeCoupon.value}%)` : ""}`
+    : pct != null
+      ? `${pct}%`
+      : null;
   const total = Math.max(0, sub - discount);
   const refocus = () => { if (window.matchMedia("(min-width: 768px)").matches) search.current?.focus(); };
   useEffect(() => { if (!receipt) refocus(); }, [receipt]);
@@ -142,14 +161,34 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
     return () => window.removeEventListener("keydown", onKey);
   }, [receipt]);
   const refocusSoon = () => setTimeout(refocus, 0);
-  const reset = () => { refocusSoon(); setCart([]); setDiscount(0); setPhone(""); setCname(""); setMarketing(false); setKnown(false); setAnon(false); setPayment("cash"); setMsg(null); };
+  const reset = () => { refocusSoon(); setCart([]); setManualDiscount(0); setPct(null); setCouponInput(""); setAppliedCoupon(null); setCouponErr(null); setPhone(""); setCname(""); setMarketing(false); setKnown(false); setAnon(false); setPayment("cash"); setMsg(null); };
+
+  async function applyCoupon() {
+    if (!couponInput.trim()) return;
+    setCheckingCoupon(true);
+    setCouponErr(null);
+    const r = await validatePosCoupon(couponInput, sub);
+    setCheckingCoupon(false);
+    if (!r.ok) { setCouponErr(r.message); return; }
+    setAppliedCoupon(r.coupon);
+    setPct(null);
+    setManualDiscount(0);
+    setCouponInput("");
+  }
 
   function checkout() {
+    if (appliedCoupon && sub < appliedCoupon.min_order) {
+      setMsg({ ok: false, message: `الحد الأدنى للطلب لكود ${appliedCoupon.code} هو ${price(appliedCoupon.min_order)}` });
+      return;
+    }
     if (discount > sub) { setMsg({ ok: false, message: "الخصم أكبر من المجموع" }); return; }
+    const usedCoupon = activeCoupon ? activeCoupon.code : null;
+    const usedLabel = discountLabel;
     start(async () => {
       const r = await posSale(cart.map((l) => ({ variant_id: l.id, qty: l.qty })), payment, discount, anon ? "" : phone.trim(), anon ? "" : cname, !anon && marketing);
       if (!r.ok) { setMsg(r); return; }
-      setReceipt({ number: r.number!, total: r.total!, lines: cart, discount, payment, at: new Date().toISOString() });
+      if (usedCoupon) await recordPosCouponUse(r.number!, usedCoupon).catch(() => {});
+      setReceipt({ number: r.number!, total: r.total!, lines: cart, discount, discountLabel: usedLabel, payment, at: new Date().toISOString() });
       setSheet(false); reset(); router.refresh();
     });
   }
@@ -239,8 +278,54 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
             </>}
           </div>
 
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="caption" style={{ fontWeight: 600 }}>حسم نسبة:</span>
+              {PCT_OPTIONS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`a-chip${pct === p ? " on" : ""}`}
+                  style={{ height: 32, padding: "0 10px", fontSize: 13 }}
+                  onClick={() => {
+                    if (pct === p) { setPct(null); }
+                    else { setPct(p); setAppliedCoupon(null); setCouponErr(null); setManualDiscount(0); }
+                  }}
+                >
+                  {p}%
+                </button>
+              ))}
+            </div>
+
+            {appliedCoupon ? (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 12px", borderRadius: 12, background: "rgba(46,125,50,.08)", border: "1px solid rgba(46,125,50,.22)", fontSize: 13 }}>
+                <span style={{ color: "var(--success-fg)", fontWeight: 600 }}>
+                  كود <b className="ltr">{appliedCoupon.code}</b>
+                  {appliedCoupon.kind === "percent" ? ` (${appliedCoupon.value}%)` : ` (${price(appliedCoupon.value)})`}
+                  {!activeCoupon && <span style={{ color: "var(--danger-fg)" }}> · الحد الأدنى {price(appliedCoupon.min_order)}</span>}
+                </span>
+                <button type="button" className="link-btn" style={{ fontSize: 12 }} onClick={() => { setAppliedCoupon(null); setCouponErr(null); }}>إزالة ✕</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="a-in ltr"
+                  style={{ flex: 1, minWidth: 0, height: 40, textTransform: "uppercase" }}
+                  value={couponInput}
+                  placeholder="كود الخصم"
+                  onChange={(e) => { setCouponInput(e.target.value); setCouponErr(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }}
+                />
+                <button type="button" className="btn soft" style={{ height: 40, padding: "0 14px", flexShrink: 0 }} disabled={checkingCoupon || !couponInput.trim()} onClick={applyCoupon}>
+                  {checkingCoupon ? "…" : "تطبيق"}
+                </button>
+              </div>
+            )}
+            {couponErr && <span className="caption" style={{ color: "var(--danger-fg)" }}>{couponErr}</span>}
+          </div>
+
           <div className="pos-row2">
-            <label className="pos-disc">خصم<input className="a-in" type="number" inputMode="numeric" min="0" value={discount || ""} placeholder="0" onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))} /></label>
+            <label className="pos-disc">خصم<input className="a-in" type="number" inputMode="numeric" min="0" value={discount || ""} placeholder="0" onChange={(e) => { setPct(null); setAppliedCoupon(null); setCouponErr(null); setManualDiscount(Math.max(0, Number(e.target.value))); }} /></label>
             <div className="pos-pay" role="radiogroup" aria-label="طريقة الدفع">
               {(["cash", "card"] as const).map((p) => (
                 <button key={p} type="button" role="radio" aria-checked={payment === p} className={payment === p ? "on" : ""} onClick={() => setPayment(p)}>{p === "cash" ? "نقداً" : "بطاقة"}</button>
@@ -250,7 +335,7 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
 
           <div className="pos-totals">
             {discount > 0 && <div className="kv"><span className="adm-sub">المجموع</span><span>{price(sub)}</span></div>}
-            {discount > 0 && <div className="kv"><span className="adm-sub">الخصم</span><span>−{price(discount)}</span></div>}
+            {discount > 0 && <div className="kv"><span className="adm-sub">الخصم{discountLabel ? ` (${discountLabel})` : ""}</span><span>−{price(discount)}</span></div>}
             <div className="kv pos-total"><b>الإجمالي</b><b>{price(total)}</b></div>
           </div>
           {msg && <span className={`a-flash ${msg.ok ? "tone-success" : "tone-danger"}`}>{msg.message}</span>}
@@ -287,7 +372,7 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
 const PAY: Record<string, string> = { cash: "نقداً", card: "بطاقة" };
 
 /** فاتورة حرارية بعرض 80 مم: أسود على أبيض، خطوط واضحة، وباركود رقم الفاتورة */
-function Receipt({ r, shop, cashier, storeName }: { r: { number: string; total: number; lines: Line[]; discount: number; payment: string; at: string }; shop: Shop; cashier: string; storeName: string }) {
+function Receipt({ r, shop, cashier, storeName }: { r: { number: string; total: number; lines: Line[]; discount: number; discountLabel?: string | null; payment: string; at: string }; shop: Shop; cashier: string; storeName: string }) {
   const sub = r.lines.reduce((s, l) => s + l.qty * l.price, 0);
   const d = new Date(r.at);
   const { bars, width } = code128(r.number.replace(/\D/g, ""));
@@ -314,7 +399,7 @@ function Receipt({ r, shop, cashier, storeName }: { r: { number: string; total: 
       ))}
       {rule}
       <div style={row}><span>المجموع</span><span>{price(sub)}</span></div>
-      {r.discount > 0 && <div style={row}><span>الخصم</span><span>−{price(r.discount)}</span></div>}
+      {r.discount > 0 && <div style={row}><span>الخصم{r.discountLabel ? ` (${r.discountLabel})` : ""}</span><span>−{price(r.discount)}</span></div>}
       <div style={{ ...row, fontSize: "14pt", fontWeight: 700, marginTop: "1mm" }}><span>الإجمالي</span><span>{price(r.total)}</span></div>
       <div style={{ ...row, fontSize: "10pt" }}><span>طريقة الدفع</span><span>{PAY[r.payment] ?? r.payment}</span></div>
       {rule}
