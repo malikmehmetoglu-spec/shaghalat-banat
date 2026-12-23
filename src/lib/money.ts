@@ -18,17 +18,22 @@ export const monthBounds = (d = damascusToday()) => {
 
 export type Snapshot = {
   sham: number; shop: number;
+  shamMonth: number; shamIn: number; shamOut: number;
+  shopMonth: number; shopIn: number; shopOut: number;
   privateNet: number; drawn: number; added: number; paidPersonally: number;
   revenue: number; expenses: number; profit: number; consignDue: number;
 };
 
-/** الأرصدة الحالية + أرقام هذا الشهر */
-export async function moneySnapshot(sb: SupabaseClient): Promise<Snapshot | null> {
-  const mb = monthBounds();
+/** الأرصدة الحالية + أرقام الشهر المحدد (الافتراضي: الشهر الحالي) */
+export async function moneySnapshot(sb: SupabaseClient, monthKey?: string): Promise<Snapshot | null> {
+  const mb = monthKey && /^\d{4}-\d{2}$/.test(monthKey) ? monthBounds(`${monthKey}-01`) : monthBounds();
   const [all, month] = await Promise.all([accountTotals(sb), accountTotals(sb, mb.from, mb.to)]);
   if (!all || !month) return null;
   const bal = (rows: typeof all, c: string) => { const r = rows.find((x) => x.code === c); return r ? balanceOf(r) : 0; };
   const sumType = (rows: typeof all, t: string) => rows.filter((r) => r.type === t).reduce((s, r) => s + balanceOf(r), 0);
+  const shamRow = month.find((r) => r.code === SHAM), shopRow = month.find((r) => r.code === SHOP);
+  const shamIn = shamRow ? Number(shamRow.debit) : 0, shamOut = shamRow ? Number(shamRow.credit) : 0;
+  const shopIn = shopRow ? Number(shopRow.debit) : 0, shopOut = shopRow ? Number(shopRow.credit) : 0;
   const drawnRow = month.find((r) => r.code === "3200"), addedRow = month.find((r) => r.code === "3100");
   const drawn = drawnRow ? drawnRow.debit - drawnRow.credit : 0;
   const added = addedRow ? addedRow.credit - addedRow.debit : 0;
@@ -39,6 +44,8 @@ export async function moneySnapshot(sb: SupabaseClient): Promise<Snapshot | null
   const revenue = sumType(month, "revenue"), expenses = sumType(month, "expense");
   return {
     sham: bal(all, SHAM), shop: bal(all, SHOP),
+    shamMonth: shamIn - shamOut, shamIn, shamOut,
+    shopMonth: shopIn - shopOut, shopIn, shopOut,
     privateNet: drawn - added, drawn, added, paidPersonally,
     revenue, expenses, profit: revenue - expenses,
     consignDue: bal(all, "2300"),   // التزام: دائن − مدين
