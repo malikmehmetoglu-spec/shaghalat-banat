@@ -207,18 +207,29 @@ export async function moneyAction(input: { kind: MoneyKind; amount: number; curr
 }
 
 // ── الرواتب ──
-export async function saveSalary(input: { id?: string; name: string; amount: number; currency: string; payDay: number; active?: boolean }): Promise<ActionResult> {
+export async function saveSalary(input: { id?: string; name: string; amount: number; currency: string; frequency?: string; payDay: number; active?: boolean }): Promise<ActionResult> {
   const { sb } = await fin();
   const name = input.name.trim();
   if (!name) return fail("اكتب اسم الموظفة");
   if (!(input.amount > 0)) return fail("اكتب مبلغ الراتب");
+  const frequency = input.frequency === "weekly" ? "weekly" : "monthly";
   const day = Math.floor(input.payDay);
-  if (!(day >= 1 && day <= 28)) return fail("يوم الدفع بين 1 و 28");
-  const row = { name, amount: input.amount, currency: input.currency === "USD" ? "USD" : "SYP", pay_day: day, is_active: input.active ?? true };
+  if (frequency === "weekly" && !(day >= 1 && day <= 7)) return fail("اختر يوم الدفع الأسبوعي");
+  if (frequency === "monthly" && !(day >= 1 && day <= 28)) return fail("يوم الدفع بين 1 و 28");
+  const row = { name, amount: input.amount, currency: input.currency === "USD" ? "USD" : "SYP", frequency, pay_day: day, is_active: input.active ?? true };
   const { error } = input.id ? await sb.from("staff_salaries").update(row).eq("id", input.id) : await sb.from("staff_salaries").insert(row);
   if (error) return fail(errMsg(error));
   touch();
   return ok(input.id ? "تم حفظ التعديل" : "تمت إضافة الموظفة");
+}
+
+export async function deleteSalary(id: string): Promise<ActionResult> {
+  const { sb } = await fin();
+  if (!id) return fail("الموظفة غير موجودة");
+  const { error } = await sb.from("staff_salaries").delete().eq("id", id);
+  if (error) return fail(errMsg(error));
+  touch();
+  return ok("تم حذف راتب الموظفة");
 }
 
 export async function paySalary(input: { id: string; period: string; from: string; amount?: number; note?: string }): Promise<ActionResult> {
