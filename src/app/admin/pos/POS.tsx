@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { lookupCustomer, posSale } from "../actions";
 import { recordPosCouponUse, validatePosCoupon, type PosCoupon } from "./posCouponAction";
 import { openShift } from "../finance/actions";
-import { ShiftCard } from "../finance/cash/ShiftCard";
+import { ShiftCard, type Shift } from "../finance/cash/ShiftCard";
 import { placeholder, price, timeHM } from "@/lib/format";
 import { CashInput } from "./CashInput";
 import { toEnglishKeys } from "@/lib/kbd";
@@ -13,7 +13,7 @@ import { code128 } from "../barcodes/code128";
 type Item = { id: string; name: string; label: string; sku: string; barcode: string | null; price: number; image: string | null; slug: string; stock: number };
 type Line = Item & { qty: number };
 type Shop = { address: string; phone: string; footer: string; taxNumber: string };
-export type PosShift = { openedAt: string; by: string | null; opening: number; sales: number; expenses: number; draws: number; expected: number };
+export type PosShift = Shift;
 
 /** نقطة البيع: لا تعمل إلا بعد فتح الصندوق بمبلغ الدرج، والفاتورة ظاهرة كاملة دائماً */
 export function POS({ items, unpriced = [], storeName, cashier, shop, shift, lastCounted, tabs }: { items: Item[]; unpriced?: { code: string; name: string }[]; storeName: string; cashier: string; shop: Shop; shift: PosShift | null; lastCounted: number | null; tabs?: React.ReactNode }) {

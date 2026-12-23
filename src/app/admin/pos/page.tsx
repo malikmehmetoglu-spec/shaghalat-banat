@@ -40,6 +40,18 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       shop={{ address: settings?.store_address ?? "", phone: settings?.store_phone ?? "", footer: settings?.invoice_footer ?? "شكراً لتسوّقك من شغلات بنات", taxNumber: settings?.tax_number ?? "" }}
       lastCounted={last?.counted != null ? Number(last.counted) : null}
       tabs={<PosTabs active="sale" />}
-      shift={sh?.shift_id ? { openedAt: sh.opened_at, by: sh.opened_by_name, opening: Number(sh.opening), sales: Number(sh.cash_sales), expenses: Number(sh.cash_expenses), draws: Number(sh.cash_draws ?? 0), expected: Number(sh.expected) } : null} />
+      shift={sh?.shift_id ? {
+        openedAt: sh.opened_at,
+        by: sh.opened_by_name,
+        opening: Number(sh.opening),
+        sales: Number(sh.cash_sales),
+        returns: Number(sh.cash_returns ?? 0),
+        purchases: Number(sh.cash_purchases ?? 0),
+        expenses: Number(sh.cash_expenses),
+        transfers: Number(sh.cash_transfers ?? 0),
+        draws: Number(sh.cash_draws ?? 0),
+        expected: Number(sh.expected),
+        cardSales: Number(sh.card_sales ?? 0),
+      } : null} />
   );
 }
