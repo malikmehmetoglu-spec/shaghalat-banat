@@ -214,7 +214,7 @@ function PaySalary({ s, monthLabel, sham, shop, rate, onClose, onDone }: { s: Sa
     <Sheet title={`راتب ${s.name}`} sub={s.frequency === "weekly" ? "هذا الأسبوع" : `شهر ${monthLabel}`} tone="out" onClose={onClose}>
       <form className="fin-form" onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await paySalary({ id: s.id, period: s.currentPeriod, from, note }); if (!r.ok) setErr(r.message); else onDone(r); }); }}>
         <div className="fin-big-amt"><span>المبلغ</span><b className="num">{money(s.amount, s.currency)}</b>{s.currency === "USD" && <em className="num">{rate > 0 ? `≈ ${n(syp)} ل.س` : "سعر الدولار غير محدد"}</em>}</div>
-        <PlacePicker label="يُدفع من" places={[{ code: "1120", name: "شام كاش", balance: sham }, { code: "1110", name: "صندوق المحل", balance: shop }, { code: "3100", name: "المال الخاص", balance: null }]} value={from} onChange={setFrom} />
+        <PlacePicker label="يُدفع من" places={[{ code: "1110", name: "صندوق المحل (كاش)", balance: shop }, { code: "1120", name: "شام كاش (البنك)", balance: sham }]} value={from} onChange={setFrom} />
         <label className="fin-field"><span className="fin-label">ملاحظة (اختياري)</span><input className="fin-in" value={note} onChange={(e) => setNote(e.target.value)} /></label>
         {err && <span className="a-flash tone-danger">{err}</span>}
         <button className="fin-submit fin-t-out" disabled={pending}>{pending ? "جارٍ التسجيل…" : "تأكيد دفع الراتب"}</button>

@@ -53,15 +53,6 @@ export function ProductForm({ p = {}, categories, locations = [], rate, consigno
       </div>
       <ImageUpload name="images" folder="products" multiple label="صور المنتج" initial={p.images ?? []} onChange={setImages} />
       <ColorsBuilder key={state?.message ?? "c"} locations={locations} existing={p.product_variants ?? []} images={images} title={p.id ? "إضافة ألوان أو كميات جديدة" : "الألوان والمقاسات والكميات"} />
-      <label className="a-field">ثمن الكميات الجديدة أعلاه دُفع من
-        <select name="paid_from" className="a-in" defaultValue="none">
-          <option value="none">لم يُدفع شيء الآن (بضاعة موجودة سابقاً، أو أمانة، أو لا كميات جديدة)</option>
-          <option value="1110">صندوق المحل</option>
-          <option value="1120">شام كاش</option>
-          <option value="3100">المال الخاص (من جيب المالك)</option>
-        </select>
-        <span className="caption">يُخصم ثمنها (الكمية × سعر التكلفة) من المكان المختار في الإدارة المالية.</span>
-      </label>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}><input type="checkbox" name="is_online" defaultChecked={p.is_online ?? true} style={{ width: 18, height: 18, accentColor: "var(--magenta)" }} /> ظاهر في المتجر الإلكتروني</label>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}><input type="checkbox" name="is_in_store" defaultChecked={p.is_in_store ?? true} style={{ width: 18, height: 18, accentColor: "var(--magenta)" }} /> متوفر في المحل</label>

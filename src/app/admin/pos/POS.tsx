@@ -3,68 +3,22 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { lookupCustomer, posSale } from "../actions";
 import { recordPosCouponUse, validatePosCoupon, type PosCoupon } from "./posCouponAction";
-import { openShift } from "../finance/actions";
-import { ShiftCard, type Shift } from "../finance/cash/ShiftCard";
-import { placeholder, price, timeHM } from "@/lib/format";
-import { CashInput } from "./CashInput";
+import { placeholder, price } from "@/lib/format";
 import { toEnglishKeys } from "@/lib/kbd";
 import { code128 } from "../barcodes/code128";
 
 type Item = { id: string; name: string; label: string; sku: string; barcode: string | null; price: number; image: string | null; slug: string; stock: number };
 type Line = Item & { qty: number };
 type Shop = { address: string; phone: string; footer: string; taxNumber: string };
-export type PosShift = Shift;
 
-/** نقطة البيع: لا تعمل إلا بعد فتح الصندوق بمبلغ الدرج، والفاتورة ظاهرة كاملة دائماً */
-export function POS({ items, unpriced = [], storeName, cashier, shop, shift, lastCounted, tabs }: { items: Item[]; unpriced?: { code: string; name: string }[]; storeName: string; cashier: string; shop: Shop; shift: PosShift | null; lastCounted: number | null; tabs?: React.ReactNode }) {
-  const router = useRouter();
-  const [closing, setClosing] = useState(false);
-  if (!shift) return <>{tabs && <div className="pos-gate-tabs">{tabs}</div>}<OpenGate storeName={storeName} cashier={cashier} suggested={lastCounted} onOpened={() => router.refresh()} /></>;
-  return (
-    <>
-      <Register items={items} unpriced={unpriced} storeName={storeName} cashier={cashier} shop={shop} shift={shift} onClose={() => setClosing(true)} tabs={tabs} />
-      {closing && (
-        <div className="pos-modal" role="dialog" aria-modal="true" aria-label="إغلاق الصندوق" onClick={(e) => e.target === e.currentTarget && setClosing(false)}>
-          <div className="pos-modal-box">
-            <button type="button" className="pos-x" aria-label="رجوع" onClick={() => setClosing(false)}>✕</button>
-            <ShiftCard shift={shift} title="إغلاق الصندوق ونهاية البيع" onDone={() => { setClosing(false); router.refresh(); }} />
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-/** شاشة البداية: إدخال المبلغ الموجود في الدرج */
-function OpenGate({ storeName, cashier, suggested, onOpened }: { storeName: string; cashier: string; suggested: number | null; onOpened: () => void }) {
-  const [amount, setAmount] = useState(suggested != null ? String(suggested) : "");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (amount === "" || Number(amount) < 0) { setMsg("اكتبي المبلغ الموجود في الدرج، ولو كان صفراً"); return; }
-    start(async () => { const r = await openShift(Number(amount)); if (!r.ok) setMsg(r.message); else onOpened(); });
-  };
-  return (
-    <div className="pos-gate">
-      <form className="pos-gate-card" onSubmit={submit}>
-        <img src="/icons/logo-mark.svg" alt="" aria-hidden="true" className="pos-gate-mark" />
-        <span className="pos-gate-kicker">{storeName}{cashier ? ` · ${cashier}` : ""}</span>
-        <h1 className="pos-gate-title">افتحي الصندوق لبدء البيع</h1>
-        <p className="pos-gate-sub">عدّي النقود الموجودة في الدرج الآن واكتبي المبلغ.</p>
-        <label className="sr" htmlFor="open-amt">المبلغ في الدرج</label>
-        <CashInput id="open-amt" big autoFocus value={amount} expected={suggested} onChange={(v) => { setAmount(v); setMsg(null); }} />
-        {suggested != null && <span className="caption">بقي في الدرج عند إغلاق آخر مرة: {price(suggested)}</span>}
-        {msg && <span className="a-flash tone-danger">{msg}</span>}
-        <button className="btn pos-big" disabled={pending}>{pending ? "جارٍ الفتح…" : "فتح الصندوق"}</button>
-      </form>
-    </div>
-  );
+/** نقطة البيع المباشرة: تفتح فوراً على البيع بدون فتح/إغلاق وردية */
+export function POS({ items, unpriced = [], storeName, cashier, shop, tabs }: { items: Item[]; unpriced?: { code: string; name: string }[]; storeName: string; cashier: string; shop: Shop; tabs?: React.ReactNode }) {
+  return <Register items={items} unpriced={unpriced} storeName={storeName} cashier={cashier} shop={shop} tabs={tabs} />;
 }
 
 const PCT_OPTIONS = [5, 10, 15, 20, 25, 30] as const;
 
-function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, tabs }: { items: Item[]; unpriced: { code: string; name: string }[]; storeName: string; cashier: string; shop: Shop; shift: PosShift; onClose: () => void; tabs?: React.ReactNode }) {
+function Register({ items, unpriced, storeName, cashier, shop, tabs }: { items: Item[]; unpriced: { code: string; name: string }[]; storeName: string; cashier: string; shop: Shop; tabs?: React.ReactNode }) {
   const router = useRouter();
   const search = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -82,7 +36,7 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
   const [known, setKnown] = useState(false);
   const [payment, setPayment] = useState<"cash" | "card">("cash");
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
-  const [sheet, setSheet] = useState(false); // الفاتورة على الهاتف
+  const [sheet, setSheet] = useState(false);
   const [receipt, setReceipt] = useState<{ number: string; total: number; lines: Line[]; discount: number; discountLabel?: string | null; payment: string; at: string } | null>(null);
   const [pending, start] = useTransition();
 
@@ -117,14 +71,12 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
       return ex ? c.map((l) => (l.id === it.id ? { ...l, qty: want } : l)) : [...c, { ...it, qty: 1 }];
     });
   }
-  /** تطبيع ما يقرؤه الماسح: أرقام عربية/فارسية ← إنجليزية، وحذف المسافات والرموز الزائدة التي يضيفها بعض القرّاء */
   const norm = (x: string) => toEnglishKeys(x).replace(/[^0-9A-Za-z-]/g, "").toUpperCase();
   function findCode(raw: string): Item | undefined {
     const c = norm(raw);
     if (c.length < 4) return undefined;
     return items.find((i) => i.barcode && norm(i.barcode) === c)
       ?? items.find((i) => norm(i.sku) === c)
-      // بعض القرّاء تضيف رقماً أو بادئة/لاحقة، أو تُسقط الصفر الأول
       ?? (c.length >= 8 ? items.find((i) => i.barcode && (c.includes(norm(i.barcode)) || norm(i.barcode).endsWith(c))) : undefined);
   }
   function onScan(e: React.FormEvent) {
@@ -138,7 +90,6 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
     if (up) { setMsg({ ok: false, message: `«${up.name}» غير مسعّر بعد — أضيفي سعر التكلفة والبيع من صفحة المنتجات ثم امسحيه مجدداً.` }); setQ(""); return; }
     setMsg({ ok: false, message: `لم يُعثر على منتج بالباركود «${norm(code) || code}». تأكدي أن المنتج مسعّر وغير مؤرشف.` });
   }
-  // بعض الماسحات لا ترسل Enter: إن طابق المكتوب باركوداً كاملاً نضيفه تلقائياً
   useEffect(() => {
     const c = norm(q);
     if (c.length < 8) return;
@@ -147,7 +98,6 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
   const setQty = (id: string, qty: number) => setCart((c) => c.flatMap((l) => (l.id !== id ? [l] : qty <= 0 ? [] : [{ ...l, qty: Math.min(qty, l.stock) }])));
-  // الماسح يكتب كلوحة مفاتيح: إن لم يكن التركيز على خانة كتابة، نوجّه ما يُكتب إلى خانة البحث تلقائياً
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || receipt) return;
@@ -198,9 +148,9 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
       <header className="pos-head">
         <div className="pos-head-t">
           <h1 className="adm-h1">نقطة البيع</h1>
-          <span className="adm-sub">{storeName}{cashier ? ` · ${cashier}` : ""} · الصندوق مفتوح منذ {timeHM(shift.openedAt)}</span>
+          <span className="adm-sub">{storeName}{cashier ? ` · ${cashier}` : ""}</span>
         </div>
-        <div className="pos-head-r">{tabs}<button type="button" className="btn secondary pos-close-btn" onClick={onClose}>إغلاق الصندوق</button></div>
+        <div className="pos-head-r">{tabs}</div>
       </header>
 
       <section className="pos-products" aria-label="المنتجات">
@@ -328,7 +278,7 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
             <label className="pos-disc">خصم<input className="a-in" type="number" inputMode="numeric" min="0" value={discount || ""} placeholder="0" onChange={(e) => { setPct(null); setAppliedCoupon(null); setCouponErr(null); setManualDiscount(Math.max(0, Number(e.target.value))); }} /></label>
             <div className="pos-pay" role="radiogroup" aria-label="طريقة الدفع">
               {(["cash", "card"] as const).map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={payment === p} className={payment === p ? "on" : ""} onClick={() => setPayment(p)}>{p === "cash" ? "نقداً" : "بطاقة"}</button>
+                <button key={p} type="button" role="radio" aria-checked={payment === p} className={payment === p ? "on" : ""} onClick={() => setPayment(p)}>{p === "cash" ? "نقداً" : "شام كاش"}</button>
               ))}
             </div>
           </div>
@@ -343,7 +293,6 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
         </div>
       </aside>
 
-      {/* الهاتف: شريط سفلي ثابت يفتح الفاتورة */}
       <div className="pos-mbar">
         <button type="button" className="pos-mbar-bill" onClick={() => setSheet(true)}>
           <span>الفاتورة{count > 0 && <span className="pos-count">{count}</span>}</span>
@@ -354,7 +303,6 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
 
       {receipt && (
         <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(58,42,48,.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 80, overflowY: "auto" }}>
-          {/* ورق طابعة الفواتير الحرارية 80 مم: عرض الطباعة الفعلي ≈ 72 مم */}
           <style>{`@media print { @page { margin: 0; } html, body { background: #fff !important; } .receipt-paper { width: 72mm !important; margin: 0 auto !important; padding: 2mm 0 6mm !important; box-shadow: none !important; border-radius: 0 !important; } }`}</style>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
             <Receipt r={receipt} shop={shop} cashier={cashier} storeName={storeName} />
@@ -369,9 +317,8 @@ function Register({ items, unpriced, storeName, cashier, shop, shift, onClose, t
   );
 }
 
-const PAY: Record<string, string> = { cash: "نقداً", card: "بطاقة" };
+const PAY: Record<string, string> = { cash: "نقداً", card: "شام كاش" };
 
-/** فاتورة حرارية بعرض 80 مم: أسود على أبيض، خطوط واضحة، وباركود رقم الفاتورة */
 function Receipt({ r, shop, cashier, storeName }: { r: { number: string; total: number; lines: Line[]; discount: number; discountLabel?: string | null; payment: string; at: string }; shop: Shop; cashier: string; storeName: string }) {
   const sub = r.lines.reduce((s, l) => s + l.qty * l.price, 0);
   const d = new Date(r.at);

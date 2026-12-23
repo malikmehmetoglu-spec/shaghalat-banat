@@ -115,7 +115,7 @@ export function VariantsEditor({ productId, variants, locations, images = [] }: 
               ))}
               <td>
                 <span className="ve-acts">
-                  <button type="button" className="btn soft ve-recv" onClick={() => setRecv(recv?.id === v.id ? null : { id: v.id, qty: "", loc: nv.loc, paid: "none" })} title="بضاعة وصلت (تُسجَّل كمشتريات)">استلام بضاعة</button>
+                  <button type="button" className="btn soft ve-recv" onClick={() => setRecv(recv?.id === v.id ? null : { id: v.id, qty: "", loc: nv.loc, paid: "none" })} title="إضافة كمية للمخزون">استلام بضاعة</button>
                   <button type="button" className="ve-del" disabled={busy} aria-label="حذف هذا السطر" title="حذف هذا اللون/المقاس"
                     onClick={() => confirmDel(`حذف «${[v.color_name, v.size].filter(Boolean).join(" · ") || "هذا السطر"}»؟`, () => deleteVariant(v.id, productId))}><Icon name="trash" size={15} stroke={2} /></button>
                 </span>
@@ -123,10 +123,7 @@ export function VariantsEditor({ productId, variants, locations, images = [] }: 
                   <span className="ve-recv-box">
                     <input className="a-in" type="number" min="1" autoFocus placeholder="العدد" value={recv.qty} onChange={(e) => setRecv({ ...recv, qty: e.target.value })} />
                     {locations.length > 1 && <select className="a-in" value={recv.loc} onChange={(e) => setRecv({ ...recv, loc: e.target.value })}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
-                    <select className="a-in" value={recv.paid} onChange={(e) => setRecv({ ...recv, paid: e.target.value })} aria-label="ثمنها دُفع من">
-                      <option value="none">لم يُدفع الآن</option><option value="1110">من صندوق المحل</option><option value="1120">من شام كاش</option><option value="3100">من المال الخاص</option>
-                    </select>
-                    <button type="button" className="btn" disabled={busy || !(Number(recv.qty) > 0)} onClick={() => run(async () => { const r = await addStock(v.id, recv.loc, Number(recv.qty), recv.paid); if (r.ok) setRecv(null); return r; })}>حفظ</button>
+                    <button type="button" className="btn" disabled={busy || !(Number(recv.qty) > 0)} onClick={() => run(async () => { const r = await addStock(v.id, recv.loc, Number(recv.qty), "none"); if (r.ok) setRecv(null); return r; })}>حفظ</button>
                   </span>
                 )}
               </td>
@@ -156,7 +153,7 @@ export function VariantsEditor({ productId, variants, locations, images = [] }: 
       </table></div>
       <datalist id="ve-sizes">{SIZES.map((s) => <option key={s} value={s} />)}</datalist>
       <datalist id="ve-colors">{colors.filter(Boolean).map((c) => <option key={c} value={c} />)}</datalist>
-      <span className="caption">المقاس خانة حرّة: اكتب أي مقاس بالحروف (S, M, L) أو بالأرقام (38, 40, 42). لإضافة مقاس لنفس اللون: اكتب اسم اللون نفسه في السطر الأخير مع المقاس الجديد. «استلام بضاعة» يسجّل القطع كمشتريات في المالية، أما − و + فهي تصحيح للعدد فقط.</span>
+      <span className="caption">المقاس خانة حرّة: اكتب أي مقاس بالحروف (S, M, L) أو بالأرقام (38, 40, 42). لإضافة مقاس لنفس اللون: اكتب اسم اللون نفسه في السطر الأخير مع المقاس الجديد.</span>
       {msg && <span className={`a-flash ${msg.ok ? "tone-success" : "tone-danger"}`}>{msg.message}</span>}
     </div>
   );

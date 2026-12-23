@@ -18,13 +18,10 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     );
   }
   const { sb, profile } = await requireStaff("/admin/pos");
-  const [locs, all, { data: settings }, { data: shiftRows }] = await Promise.all([
+  const [locs, all, { data: settings }] = await Promise.all([
     getLocations(), loadVariants(sb),
     sb.from("finance_settings").select("store_address,store_phone,invoice_footer,tax_number").eq("id", 1).maybeSingle(),
-    sb.rpc("shift_summary"),
   ]);
-  const { data: last } = await sb.from("cash_shifts").select("counted").not("closed_at", "is", null).order("closed_at", { ascending: false }).limit(1).maybeSingle();
-  const sh = (shiftRows as any[] | null)?.[0];
   const store = locs.find((l) => l.kind === "store");
   const unpriced = all.filter((v) => !(Number(v.price) > 0) && v.barcode).map((v) => ({ code: v.barcode as string, name: `${v.product} ${variantLabel(v)}`.trim() }));
   const items = all.filter((v) => Number(v.price) > 0).map((v) => ({ id: v.id, name: v.product, label: variantLabel(v), sku: v.sku, barcode: v.barcode, price: v.price, image: v.image, slug: v.slug, stock: store ? cell(v, store.id).on_hand : 0 }));
@@ -38,20 +35,6 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   return (
     <POS items={items} unpriced={unpriced} storeName={store?.name ?? "المحل"} cashier={profile.full_name || ""}
       shop={{ address: settings?.store_address ?? "", phone: settings?.store_phone ?? "", footer: settings?.invoice_footer ?? "شكراً لتسوّقك من شغلات بنات", taxNumber: settings?.tax_number ?? "" }}
-      lastCounted={last?.counted != null ? Number(last.counted) : null}
-      tabs={<PosTabs active="sale" />}
-      shift={sh?.shift_id ? {
-        openedAt: sh.opened_at,
-        by: sh.opened_by_name,
-        opening: Number(sh.opening),
-        sales: Number(sh.cash_sales),
-        returns: Number(sh.cash_returns ?? 0),
-        purchases: Number(sh.cash_purchases ?? 0),
-        expenses: Number(sh.cash_expenses),
-        transfers: Number(sh.cash_transfers ?? 0),
-        draws: Number(sh.cash_draws ?? 0),
-        expected: Number(sh.expected),
-        cardSales: Number(sh.card_sales ?? 0),
-      } : null} />
+      tabs={<PosTabs active="sale" />} />
   );
 }
